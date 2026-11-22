@@ -207,6 +207,11 @@ h2 {
     margin-bottom: 16px;
 }
 
+/* Практикум 11: помилка сховища під підсумком списку ігор */
+.storage-error {
+    margin: -12px 0 24px 0;
+}
+
 .cards-grid {
     display: grid;
     grid-template-columns: 1fr;

@@ -48,7 +48,9 @@
 
         <section id="games" class="games-section">
             <h2>Ігри</h2>
-            <p id="games-count" class="games-count">{{ gamesCountText }}</p>
+            <p id="games-count" class="games-count">{{ gamesLoading ? 'Завантаження каталогу…' : gamesCountText }}</p>
+            <!-- Практикум 11: повідомлення, якщо IndexedDB недоступна чи запис у сховище не вдався -->
+            <p id="storage-error" class="form-error storage-error" role="alert" v-show="storageError !== ''">{{ storageError }}</p>
 
             <!-- Список карток - компонент GameCard для кожної гри (v-for з :key за id).
                  Клік по жанру в картці надсилає подію filter, а застосунок фільтрує масив -->

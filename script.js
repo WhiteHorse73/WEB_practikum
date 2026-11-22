@@ -112,6 +112,146 @@ function loadFromLocalStorage() {
 // Наступний вільний id: на одиницю більший за найбільший наявний
 const nextIdFor = items => items.reduce((max, item) => Math.max(max, item.id), 0) + 1;
 
+// ---------- Практикум 11: IndexedDB ----------
+// Схема: база BoardGamesDB версії 1, одне об'єктне сховище games з ключем id.
+// На відміну від localStorage, записи зберігаються як об'єкти (без JSON), а всі
+// операції асинхронні: виконуються в транзакціях і повідомляють про результат подіями
+const DB_NAME = 'BoardGamesDB';
+const DB_VERSION = 1;
+const STORE_NAME = 'games';
+// Прапорець у localStorage: міграцію з localStorage в IndexedDB уже виконано
+const MIGRATED_KEY = 'gamesMigrated';
+
+// Promise відкритої бази: відкриваємо один раз, усі операції використовують те саме з'єднання
+let dbPromise = null;
+
+// Відкриває базу даних. onupgradeneeded спрацьовує лише тоді, коли бази ще немає
+// чи її версія нижча за DB_VERSION, - тільки тут можна створити об'єктне сховище
+function openDB() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+            reject(new Error('Браузер не підтримує IndexedDB'));
+            return;
+        }
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+        request.onupgradeneeded = event => {
+            const db = event.target.result;
+            if (!db.objectStoreNames.contains(STORE_NAME)) {
+                db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+            }
+        };
+
+        request.onsuccess = () => {
+            const db = request.result;
+            // Якщо іншій вкладці знадобиться новіша версія бази - звільняємо з'єднання
+            db.onversionchange = () => db.close();
+            resolve(db);
+        };
+        request.onerror = () => reject(request.error);
+    });
+    // Після невдачі наступний виклик спробує відкрити базу заново
+    dbPromise.catch(() => { dbPromise = null; });
+    return dbPromise;
+}
+
+// Записує ігри однією транзакцією readwrite. put() створює новий запис або замінює
+// наявний з тим самим id (add() на дублікаті ключа кинув би помилку). Promise
+// виконується на oncomplete - коли транзакцію зафіксовано; якщо хоч один запис
+// не вдався, транзакція скасовується повністю
+async function putItems(items) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        items.forEach(item => store.put(item));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+    });
+}
+
+// Create: додає нову гру
+const addItem = item => putItems([item]);
+
+// Update: оновлює наявну гру - той самий put із тим самим id, тож дубліката не буде
+const updateItem = item => putItems([item]);
+
+// Read: усі ігри зі сховища (транзакція лише для читання), відсортовані за ключем id
+async function getAllItems() {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const request = tx.objectStore(STORE_NAME).getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+}
+
+// Кількість записів у сховищі (потрібна для перевірки перед міграцією)
+async function countItems() {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+        const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).count();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+}
+
+// Delete: видаляє гру за ключем id
+async function deleteItem(id) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+    });
+}
+
+// Одноразова міграція: якщо прапорця ще немає і сховище порожнє, переносить у IndexedDB
+// каталог, збережений у localStorage на першому етапі практикуму (або початковий
+// каталог, якщо в localStorage нічого немає), і ставить прапорець, щоб наступні
+// запуски не дублювали перенесення. Дані в localStorage лишаються як резервна копія
+async function migrateFromLocalStorage() {
+    if (localStorage.getItem(MIGRATED_KEY) === 'true') return null;
+
+    let result = null;
+    if (await countItems() === 0) {
+        const saved = loadFromLocalStorage();
+        const items = saved ?? defaultGames();
+        await putItems(items);
+        result = { fromLocalStorage: saved !== null, count: items.length };
+    }
+    localStorage.setItem(MIGRATED_KEY, 'true');
+    return result;
+}
+
+// Запасне сховище з тими самими операціями поверх localStorage - на випадок,
+// коли IndexedDB недоступна (наприклад, у деяких режимах приватного перегляду)
+const localStorageStore = {
+    async getAllItems() {
+        return loadFromLocalStorage() ?? defaultGames();
+    },
+    async addItem(item) {
+        const items = (await this.getAllItems()).filter(game => game.id !== item.id);
+        items.push(item);
+        items.sort((a, b) => a.id - b.id);
+        saveToLocalStorage(items);
+    },
+    async updateItem(item) {
+        return this.addItem(item);
+    },
+    async deleteItem(id) {
+        saveToLocalStorage((await this.getAllItems()).filter(game => game.id !== id));
+    }
+};
+
+// Сховище, з яким працює застосунок; якщо IndexedDB не відкриється - localStorageStore
+let gameStore = { getAllItems, addItem, updateItem, deleteItem };
+
 // ---------- Чисті допоміжні функції (практикуми 6-9) ----------
 // Не читають і не змінюють стан: результат залежить лише від аргументів
 
@@ -247,13 +387,13 @@ const app = Vue.createApp({
     components: { GameCard, PlayedGameCard },
 
     data() {
-        // Практикум 11: каталог відновлюється з localStorage; якщо там порожньо
-        // (найперший запуск) - береться початковий список
-        const games = loadFromLocalStorage() ?? defaultGames();
         return {
-            // Дані варіанта - масив ігор каталогу (практикум 6) у реактивному стані
-            games,
-            nextId: nextIdFor(games),
+            // Дані варіанта - масив ігор каталогу (практикум 6) у реактивному стані.
+            // Практикум 11: заповнюється асинхронно з IndexedDB після монтування
+            games: [],
+            nextId: 1,
+            gamesLoading: true,
+            storageError: '',
             genreLabels,
 
             // Фільтри (значення select - рядки, '' - фільтр не задано)
@@ -284,6 +424,9 @@ const app = Vue.createApp({
         },
         // Текст підсумку над списком (логіка updateGamesCount з практикуму 8)
         gamesCountText() {
+            if (this.games.length === 0) {
+                return 'Каталог порожній. Додайте першу гру через форму нижче';
+            }
             const shown = this.filteredGames.length;
             let text = `Ігор у списку: ${shown}`;
             if (shown < this.games.length) {
@@ -323,27 +466,74 @@ const app = Vue.createApp({
             this.genreFilter = this.genreFilter === genre ? '' : genre;
         },
 
-        // Практикум 11: зберігає поточний стан каталогу після кожної зміни
-        // (додавання, зміна статусу, видалення)
-        saveGames() {
-            saveToLocalStorage(this.games);
+        // ---------- Практикум 11: робота зі сховищем ----------
+
+        // Відкриває базу, виконує одноразову міграцію й читає каталог.
+        // Якщо IndexedDB недоступна - показує зрозуміле повідомлення і переходить на localStorage
+        async initStorage() {
+            try {
+                await openDB();
+                const migration = await migrateFromLocalStorage();
+                if (migration) {
+                    console.log(migration.fromLocalStorage
+                        ? `Міграція: перенесено з localStorage в IndexedDB ігор: ${migration.count}`
+                        : `Перший запуск: початковий каталог (${migration.count} ігор) записано в IndexedDB`);
+                }
+            } catch (error) {
+                console.error('Не вдалося відкрити IndexedDB:', error);
+                gameStore = localStorageStore;
+                this.storageError = 'Не вдалося відкрити локальну базу даних браузера (IndexedDB) - ' +
+                    'можливо, увімкнено режим приватного перегляду. Каталог працює, але зміни ' +
+                    'зберігаються лише в localStorage і можуть зникнути після закриття вікна.';
+            }
+            try {
+                await this.reloadGames();
+            } catch (error) {
+                console.error('Не вдалося прочитати каталог:', error);
+                this.games = defaultGames();
+                this.storageError = 'Не вдалося прочитати збережений каталог, показано початковий список.';
+            } finally {
+                this.gamesLoading = false;
+            }
         },
 
-        // Сценарій варіанта: зміна статусу «зіграно» оновлює наявний запис з тим самим id
-        togglePlayed(id) {
+        // Джерело даних для рендеру - результат getAllItems; викликається після кожної CRUD-операції
+        async reloadGames() {
+            this.games = await gameStore.getAllItems();
+            this.nextId = nextIdFor(this.games);
+        },
+
+        // Виконує запис у сховище й перечитує каталог. Повертає false, якщо запис не вдався
+        async saveChange(operation) {
+            try {
+                await operation();
+                await this.reloadGames();
+                return true;
+            } catch (error) {
+                console.error('Помилка збереження в сховищі:', error);
+                this.storageError = 'Не вдалося зберегти зміни в сховищі браузера. Спробуйте ще раз.';
+                return false;
+            }
+        },
+
+        // Сценарій варіанта: зміна статусу «зіграно» - put з тим самим id замінює наявний запис.
+        // toRaw дає звичайний об'єкт замість реактивного Proxy Vue: Proxy IndexedDB
+        // скопіювати не може (DataCloneError)
+        async togglePlayed(id) {
             const game = this.games.find(item => item.id === id);
-            game.played = !game.played;
-            this.saveGames();
-            console.log(`«${game.title}»: ${game.played ? 'зіграно' : 'не зіграно'}`);
+            const updated = { ...Vue.toRaw(game), played: !game.played };
+            if (await this.saveChange(() => gameStore.updateItem(updated))) {
+                console.log(`«${updated.title}»: ${updated.played ? 'зіграно' : 'не зіграно'} (оновлено запис id=${id})`);
+            }
         },
 
         // Видалення гри з каталогу (після підтвердження)
-        removeGame(id) {
+        async removeGame(id) {
             const game = this.games.find(item => item.id === id);
             if (!confirm(`Видалити гру «${game.title}» з каталогу?`)) return;
-            this.games = this.games.filter(item => item.id !== id);
-            this.saveGames();
-            console.log(`Видалено гру: ${game.title}. Усього ігор: ${this.games.length}`);
+            if (await this.saveChange(() => gameStore.deleteItem(id))) {
+                console.log(`Видалено гру: ${game.title}. Усього ігор: ${this.games.length}`);
+            }
         },
 
         // Перевірка варіанта практикуму 8: мінімум гравців не може перевищувати максимум
@@ -366,7 +556,7 @@ const app = Vue.createApp({
 
         // Подія submit форми (@submit.prevent скасовує перезавантаження сторінки).
         // Браузер викликає її лише після вбудованої перевірки required, pattern, min, max
-        addGame() {
+        async addGame() {
             const rangeError = this.getRangeError();
             if (rangeError !== '') {
                 this.formError = rangeError;
@@ -376,7 +566,7 @@ const app = Vue.createApp({
             }
 
             const game = {
-                id: this.nextId++,
+                id: this.nextId,
                 title: this.newGame.title,
                 minPlayers: Number(this.newGame.minPlayers),
                 maxPlayers: Number(this.newGame.maxPlayers),
@@ -386,9 +576,9 @@ const app = Vue.createApp({
                 genre: this.newGame.genre,
                 description: ''
             };
-            // Vue відстежує push у реактивний масив і сам додає картку в список
-            this.games.push(game);
-            this.saveGames();
+            // Практикум 11: нова гра записується в IndexedDB (addItem через put), після чого
+            // список перечитується зі сховища - Vue сам додає картку
+            if (!(await this.saveChange(() => gameStore.addItem(game)))) return;
             console.log(`Додано гру: ${game.title} (${formatPlayers(game)}). Усього ігор: ${this.games.length}`);
 
             let status = `Гру «${game.title}» додано до каталогу.`;
@@ -447,9 +637,9 @@ const app = Vue.createApp({
 
     // Перше завантаження даних з API, щойно застосунок змонтовано
     mounted() {
-        // Практикум 11: під час першого запуску одразу записуємо початковий каталог,
-        // щоб він з'явився в Application → Local Storage ще до першої зміни
-        this.saveGames();
+        // Практикум 11: каталог читається з IndexedDB асинхронно; storageReady
+        // дозволяє дочекатися його за межами компонента
+        this.storageReady = this.initStorage();
         this.loadData();
     }
 });
@@ -471,6 +661,10 @@ function printCatalogSummary(gameList) {
         maxPlayersSum += game.maxPlayers;
     }
 
+    if (gameList.length === 0) {
+        console.log('Каталог порожній');
+        return;
+    }
     const averageMax = maxPlayersSum / gameList.length;
     console.log(`Усього ігор у каталозі: ${gameList.length}`);
     console.log(`Середня максимальна кількість гравців: ${averageMax.toFixed(1)}`);
@@ -500,23 +694,32 @@ function printGamesForPlayers(gameList, n) {
     return foundCount;
 }
 
-// Масив ігор тепер живе в стані застосунку: читаємо його через vm.games
-const games = vm.games;
+// Практикум 11: масив ігор читається з IndexedDB асинхронно, тому вивід
+// практикуму 6 виконуємо, коли каталог уже завантажено
+vm.storageReady.then(() => {
+    const games = vm.games;
 
-printCatalogSummary(games);
-printGamesForPlayers(games, playersCount);
+    printCatalogSummary(games);
+    printGamesForPlayers(games, playersCount);
 
-// Перевірка стрілкової функції fitsPlayers на реальних даних
-console.log('--- Перевірка fitsPlayers ---');
-console.log(`Catan для 2 гравців: ${fitsPlayers(games[2], 2)}`);
-console.log(`Catan для 4 гравців: ${fitsPlayers(games[2], 4)}`);
-games.forEach(game => {
-    console.log(`${game.title} для ${playersCount} гравців: ${fitsPlayers(game, playersCount)}`);
+    // Перевірка стрілкової функції fitsPlayers на реальних даних
+    console.log('--- Перевірка fitsPlayers ---');
+    const catan = games.find(game => game.title === 'Catan');
+    if (catan) {
+        console.log(`Catan для 2 гравців: ${fitsPlayers(catan, 2)}`);
+        console.log(`Catan для 4 гравців: ${fitsPlayers(catan, 4)}`);
+    }
+    games.forEach(game => {
+        console.log(`${game.title} для ${playersCount} гравців: ${fitsPlayers(game, playersCount)}`);
+    });
+
+    // Типи даних, які використано в скрипті
+    if (games.length > 0) {
+        console.log('--- Типи даних ---');
+        console.log(`typeof games[0].title: ${typeof games[0].title}`);
+        console.log(`typeof games[0].played: ${typeof games[0].played}`);
+        console.log(`typeof playersCount: ${typeof playersCount}`);
+        console.log(`typeof fitsPlayers(games[0], 2): ${typeof fitsPlayers(games[0], 2)}`);
+        console.log(`typeof fitsPlayers: ${typeof fitsPlayers}`);
+    }
 });
-
-// Типи даних, які використано в скрипті
-console.log('--- Типи даних ---');
-console.log(`typeof games[0].title: ${typeof games[0].title}`);
-console.log(`typeof playersCount: ${typeof playersCount}`);
-console.log(`typeof fitsPlayers(games[0], 2): ${typeof fitsPlayers(games[0], 2)}`);
-console.log(`typeof fitsPlayers: ${typeof fitsPlayers}`);
