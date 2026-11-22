@@ -300,7 +300,9 @@ h2 {
 /* .card-content .player-badge - щоб бейдж-абзац <p> не перебивало правило .card-content p */
 .card-content .player-badge,
 .card-content .genre-badge,
-.card-content .played-badge {
+.card-content .played-badge,
+.card-content .duration-badge,
+.card-content .owned-badge {
     color: #ffffff;
     font-size: 0.8rem;
     font-weight: bold;
@@ -352,6 +354,98 @@ h2 {
 .game-card.played .played-badge {
     background-color: #196f3d;
     color: #ffffff;
+}
+
+/* Практикум 11: тривалість партії (білий на #596a7b - 5.6:1) і наявність у колекції:
+   сірий бейдж - гри немає (#2c3e50 на #e2e8f0 - 8.9:1), бурштиновий - є (#7e5109 на #fdebd0 - 6.6:1) */
+.card-content .duration-badge {
+    background-color: #596a7b;
+}
+
+.card-content .owned-badge {
+    background-color: #e2e8f0;
+    color: #2c3e50;
+}
+
+.card-content .owned-badge.owned {
+    background-color: #fdebd0;
+    color: #7e5109;
+}
+
+/* Кнопки дій картки притиснуті до її низу, щоб у сусідніх картках стояли на одному рівні */
+.card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+    margin-top: auto;
+    padding-top: 16px;
+}
+
+.card-actions button {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 2px solid currentColor;
+    background-color: #ffffff;
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.2s, color 0.2s;
+}
+
+.card-actions button:focus-visible {
+    outline: 3px solid #f1c40f;
+    outline-offset: 2px;
+}
+
+/* «Зіграно»: контурна кнопка, а для зіграної гри - залита зеленим (білий на #196f3d - 6.2:1) */
+.card-actions .played-toggle {
+    color: #196f3d;
+}
+
+.card-actions .played-toggle:hover {
+    background-color: #e9f7ef;
+}
+
+.card-actions .played-toggle[aria-pressed="true"] {
+    background-color: #196f3d;
+    border-color: #196f3d;
+    color: #ffffff;
+}
+
+.card-actions .remove-btn {
+    flex-grow: 0;
+    color: #c0392b;
+}
+
+.card-actions .remove-btn:hover {
+    background-color: #fdedec;
+}
+
+/* Прапорець «Є в колекції» у формі: підпис праворуч, область натискання 44px */
+.checkbox-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+}
+
+/* .add-form .checkbox-group input - сильніше за загальне правило .add-form input для текстових полів */
+.add-form .checkbox-group input {
+    width: 22px;
+    height: 22px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    accent-color: #4a154b;
+    cursor: pointer;
+}
+
+.add-form .checkbox-group label {
+    cursor: pointer;
 }
 
 /* 

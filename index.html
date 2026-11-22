@@ -63,9 +63,14 @@
                     :genre-label="genreLabels[game.genre]"
                     :image="game.image"
                     :description="game.description"
+                    :duration="game.duration"
+                    :owned="game.owned"
+                    :played="game.played"
                     :fits="targetPlayers !== null && fitsPlayers(game, targetPlayers)"
                     :genre-active="genreFilter === game.genre"
                     @filter="filterByGenre"
+                    @toggle-played="togglePlayed(game.id)"
+                    @remove="removeGame(game.id)"
                 ></game-card>
             </div>
         </section>
@@ -96,10 +101,21 @@
                 </div>
 
                 <div class="filter-group">
+                    <label for="new-duration">Тривалість, хв:</label>
+                    <input type="number" id="new-duration" name="duration" required min="5" max="600"
+                           v-model="newGame.duration">
+                </div>
+
+                <div class="filter-group">
                     <label for="new-genre">Жанр:</label>
                     <select id="new-genre" name="genre" v-model="newGame.genre">
                         <option v-for="(label, key) in genreLabels" :key="key" :value="key">{{ label }}</option>
                     </select>
+                </div>
+
+                <div class="checkbox-group">
+                    <input type="checkbox" id="new-owned" name="owned" v-model="newGame.owned">
+                    <label for="new-owned">Є в колекції</label>
                 </div>
 
                 <button type="submit" class="btn-primary">Додати гру</button>
