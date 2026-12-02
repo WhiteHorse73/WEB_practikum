@@ -1,5 +1,5 @@
-// Практичні роботи №6–11 — Основи JavaScript, маніпуляція DOM, обробка подій і форми,
-// клієнт для API, клієнтський фреймворк, локальні сховища даних
+// Практичні роботи №6–12 — Основи JavaScript, маніпуляція DOM, обробка подій і форми,
+// клієнт для API, клієнтський фреймворк, локальні сховища даних, анімація
 // Варіант 4: Каталог настільних ігор
 //
 // Практикум 10: обрано Vue 3, бо його глобальна збірка з CDN працює без Babel і JSX,
@@ -111,6 +111,40 @@ function loadFromLocalStorage() {
 
 // Наступний вільний id: на одиницю більший за найбільший наявний
 const nextIdFor = items => items.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+
+// ---------- Практикум 12: «гра дня» ----------
+// Технологія - CSS: картка лише отримує клас featured, а пульсацію (@keyframes) і плавну
+// зміну списку під час фільтрації (transition) виконує браузер. JS обирає, ЯКУ гру
+// підсвічувати, за даними каталогу з IndexedDB (практикум 11)
+
+// Вибір зберігається в localStorage разом з датою, щоб протягом дня «гра дня» не змінювалася
+// після перезавантаження сторінки чи додавання нових ігор
+const GAME_OF_DAY_KEY = 'gameOfTheDay';
+
+// Сьогоднішня дата рядком РРРР-ММ-ДД за місцевим часом
+const todayKey = () => new Date().toLocaleDateString('sv-SE');
+
+// Обирає id «гри дня». Кандидати - ще не зіграні ігри (якщо зіграно все - будь-яка гра).
+// Поточний вибір лишається, доки він серед кандидатів; force - обрати іншу гру
+function chooseGameOfDay(games, currentId, force = false) {
+    const unplayed = games.filter(game => !game.played);
+    const pool = unplayed.length > 0 ? unplayed : games;
+    if (pool.length === 0) return null;
+    if (!force && pool.some(game => game.id === currentId)) return currentId;
+    const others = pool.filter(game => game.id !== currentId);
+    const from = others.length > 0 ? others : pool;
+    return from[Math.floor(Math.random() * from.length)].id;
+}
+
+// Читає збережений вибір; вибір за інший день чи пошкоджений рядок ігноруються
+function loadGameOfDay() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(GAME_OF_DAY_KEY));
+        return saved && saved.date === todayKey() ? saved.id : null;
+    } catch {
+        return null;
+    }
+}
 
 // ---------- Практикум 11: IndexedDB ----------
 // Схема: база BoardGamesDB версії 1, одне об'єктне сховище games з ключем id.
@@ -318,7 +352,13 @@ const GameCard = {
         owned: { type: Boolean, default: false },
         played: { type: Boolean, default: false },
         fits: { type: Boolean, default: false },
-        genreActive: { type: Boolean, default: false }
+        genreActive: { type: Boolean, default: false },
+        // Практикум 12: картка «гри дня» пульсує (CSS-анімація класу featured)
+        featured: { type: Boolean, default: false }
+    },
+    data() {
+        // Картка «гри дня» поза екраном: пульсацію ставимо на паузу (animation-play-state)
+        return { offscreen: false };
     },
     // filter(genre) - практикум 10; toggle-played і remove - практикум 11:
     // картка лише повідомляє про дію, а зберігає зміни батьківський компонент
@@ -337,14 +377,44 @@ const GameCard = {
                 : `Показати лише жанр «${this.genreLabel}»`;
         }
     },
+    // Практикум 12: лише картка «гри дня» стежить, чи видно її на екрані
+    watch: {
+        featured(isFeatured) {
+            if (isFeatured) this.observeVisibility();
+            else this.stopObserving();
+        }
+    },
+    mounted() {
+        if (this.featured) this.observeVisibility();
+    },
+    unmounted() {
+        this.stopObserving();
+    },
+    methods: {
+        // IntersectionObserver повідомляє, коли картка заходить у вікно чи виходить з нього;
+        // анімацію, якої не видно, зупиняємо, щоб браузер не перемальовував її даремно
+        observeVisibility() {
+            if (this.observer || !('IntersectionObserver' in window)) return;
+            this.observer = new IntersectionObserver(([entry]) => {
+                this.offscreen = !entry.isIntersecting;
+            });
+            this.observer.observe(this.$el);
+        },
+        stopObserving() {
+            if (this.observer) this.observer.disconnect();
+            this.observer = null;
+            this.offscreen = false;
+        }
+    },
     template: `
-        <article class="game-card" :class="{ fits, played }"
+        <article class="game-card" :class="{ fits, played, featured, offscreen }"
                  :data-players="minPlayers + '-' + maxPlayers" :data-genre="genre">
             <img v-if="image" class="card-img" :src="image" :alt="'Обкладинка настільної гри ' + title">
             <div v-else class="card-img card-img-placeholder" :class="{ 'long-title': title.length > 30 }"
                  aria-hidden="true">{{ title }}</div>
             <div class="card-content">
                 <div class="card-badges">
+                    <p v-if="featured" class="day-badge">★ Гра дня</p>
                     <p class="player-badge">{{ playersText }}</p>
                     <button type="button" class="genre-badge" :aria-pressed="String(genreActive)"
                             :title="genreHint" @click="$emit('filter', genre)">{{ genreLabel }}</button>
@@ -394,6 +464,10 @@ const app = Vue.createApp({
             nextId: 1,
             gamesLoading: true,
             storageError: '',
+
+            // Практикум 12: id «гри дня» і перемикач пульсації (кнопка «Зупинити анімацію»)
+            gameOfDayId: null,
+            pulseOn: true,
             genreLabels,
 
             // Фільтри (значення select - рядки, '' - фільтр не задано)
@@ -443,6 +517,15 @@ const app = Vue.createApp({
                 text += '. Спробуйте змінити фільтри';
             }
             return text;
+        },
+        // Об'єкт «гри дня» з масиву каталогу (null, якщо каталог порожній)
+        gameOfDay() {
+            return this.games.find(game => game.id === this.gameOfDayId) || null;
+        },
+        // Скільки ігор може стати «грою дня» - кнопка «Інша гра» має сенс лише для 2+
+        gameOfDayPoolSize() {
+            const unplayed = this.games.filter(game => !game.played).length;
+            return unplayed > 0 ? unplayed : this.games.length;
         },
         apiPlayedCount() {
             return this.apiGames.filter(game => game.played).length;
@@ -501,6 +584,49 @@ const app = Vue.createApp({
         async reloadGames() {
             this.games = await gameStore.getAllItems();
             this.nextId = nextIdFor(this.games);
+            // Практикум 12: після кожної зміни каталогу перевіряємо, чи «гра дня» ще актуальна
+            this.updateGameOfDay();
+        },
+
+        // ---------- Практикум 12: «гра дня» ----------
+
+        // Обирає «гру дня» за поточними даними каталогу. Якщо гру позначили зіграною чи
+        // видалили, підсвічування саме переходить на іншу картку; force - кнопка «Інша гра»
+        updateGameOfDay(force = false) {
+            const current = this.gameOfDayId ?? loadGameOfDay();
+            this.gameOfDayId = chooseGameOfDay(this.games, current, force);
+            try {
+                localStorage.setItem(GAME_OF_DAY_KEY,
+                    JSON.stringify({ date: todayKey(), id: this.gameOfDayId }));
+            } catch (error) {
+                console.warn('Не вдалося зберегти «гру дня»:', error);
+            }
+        },
+
+        // Кнопка «Показати»: якщо «гру дня» приховують фільтри - скидає їх,
+        // і після оновлення DOM прокручує сторінку до її картки
+        showGameOfDay() {
+            if (!this.matchesFilters(this.gameOfDay)) {
+                this.playersFilter = '';
+                this.genreFilter = '';
+            }
+            this.$nextTick(() => {
+                const card = this.$refs.gamesList.$el.querySelector('.game-card.featured');
+                if (card) card.scrollIntoView({ block: 'center' });
+            });
+        },
+
+        // Хук transition-group перед зникненням картки: фіксує її розмір і позицію,
+        // бо на час анімації картка виймається з сітки (position: absolute у CSS),
+        // а сусідні картки плавно зсуваються на її місце (клас card-move)
+        fixLeavingCard(el) {
+            const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = el;
+            Object.assign(el.style, {
+                left: `${offsetLeft}px`,
+                top: `${offsetTop}px`,
+                width: `${offsetWidth}px`,
+                height: `${offsetHeight}px`
+            });
         },
 
         // Виконує запис у сховище й перечитує каталог. Повертає false, якщо запис не вдався

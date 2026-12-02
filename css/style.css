@@ -483,6 +483,147 @@ h2 {
     margin-top: 60px;
 }
 
+/* ---------- Практикум 12: «гра дня» і анімація списку ---------- */
+
+/* Панель «Гра дня» над списком: назва гри й кнопки керування */
+.day-pick {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    margin: -8px 0 24px 0;
+    padding: 12px 16px;
+    background-color: #ffffff;
+    border-left: 6px solid #f1c40f;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+}
+
+.day-pick-text {
+    margin: 0;
+}
+
+.day-pick-text span {
+    color: #596a7b;
+}
+
+.day-pick-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.day-pick-actions button {
+    min-height: 44px;
+    padding: 6px 14px;
+    border: 2px solid #4a154b;
+    border-radius: 6px;
+    background-color: #ffffff;
+    color: #4a154b;
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.day-pick-actions button:hover:not(:disabled) {
+    background-color: #f5eef8;
+}
+
+.day-pick-actions button:focus-visible {
+    outline: 3px solid #f1c40f;
+    outline-offset: 2px;
+}
+
+.day-pick-actions button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Бейдж «★ Гра дня» на картці (#4a154b на #f1c40f - 8.4:1) */
+.card-content .day-badge {
+    background-color: #f1c40f;
+    color: #4a154b;
+    font-size: 0.8rem;
+    font-weight: bold;
+    padding: 4px 10px;
+    border-radius: 12px;
+    display: inline-block;
+}
+
+/* Картка «гри дня»: золоте кільце (box-shadow не займає місця в сітці й не конфліктує
+   з outline картки, що підходить за кількістю гравців) */
+.game-card.featured,
+.game-card.featured:hover {
+    box-shadow: 0 0 0 4px #f1c40f, 0 10px 24px rgba(241, 196, 15, 0.35);
+}
+
+/* Пульсація: анімується окрема властивість scale, а не transform. Вона, як і transform,
+   не перераховує розмітку, але не перебиває transform: translateY від :hover і зсуви
+   карток із transition-group - усі вони складаються */
+@keyframes day-pulse {
+    0%, 100% { scale: 1; }
+    50% { scale: 1.03; }
+}
+
+/* Сітка - точка відліку для карток, що зникають (position: absolute нижче) */
+.cards-grid {
+    position: relative;
+}
+
+/* Усі анімації - лише якщо користувач не просив зменшити рух у налаштуваннях системи */
+@media (prefers-reduced-motion: no-preference) {
+    .game-card.featured {
+        animation: day-pulse 1.6s ease-in-out infinite;
+    }
+
+    /* Пауза: курсор чи фокус на картці (щоб кнопки не «пливли» під мишею),
+       картки не видно на екрані, або користувач натиснув «Зупинити анімацію» */
+    .game-card.featured:hover,
+    .game-card.featured:focus-within,
+    .game-card.featured.offscreen,
+    .pulse-paused .game-card.featured {
+        animation-play-state: paused;
+    }
+
+    /* Плавна зміна списку при фільтрації (класи додає transition-group з name="card"):
+       нові картки з'являються, приховані - зникають, решта плавно зсувається */
+    .card-enter-active,
+    .card-leave-active {
+        transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    .card-enter-from,
+    .card-leave-to {
+        opacity: 0;
+        transform: scale(0.9);
+    }
+
+    .card-leave-active {
+        position: absolute;
+        pointer-events: none;
+    }
+
+    .card-move {
+        transition: transform 0.4s ease;
+    }
+}
+
+/* Без анімацій кнопка паузи не потрібна, а картки при фільтрації з'являються й зникають
+   одразу: власний transition картки (підйом при :hover) Vue інакше чекав би 0.2 с */
+@media (prefers-reduced-motion: reduce) {
+    .motion-toggle {
+        display: none;
+    }
+
+    .card-enter-active,
+    .card-leave-active {
+        transition: none;
+    }
+}
+
 @media (min-width: 600px) {
     .filters-form,
     .add-form {

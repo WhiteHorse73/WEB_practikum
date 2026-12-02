@@ -52,9 +52,29 @@
             <!-- Практикум 11: повідомлення, якщо IndexedDB недоступна чи запис у сховище не вдався -->
             <p id="storage-error" class="form-error storage-error" role="alert" v-show="storageError !== ''">{{ storageError }}</p>
 
+            <!-- Практикум 12: «гра дня» - картка підсвічується пульсацією (CSS @keyframes) -->
+            <div class="day-pick" v-if="gameOfDay">
+                <p class="day-pick-text">
+                    ★ Гра дня: <strong>{{ gameOfDay.title }}</strong>
+                    <span> — {{ gameOfDay.played ? 'уже зіграна, можна повторити' : 'ще не зіграна' }}</span>
+                </p>
+                <div class="day-pick-actions">
+                    <button type="button" @click="showGameOfDay">Показати</button>
+                    <button type="button" :disabled="gameOfDayPoolSize < 2" @click="updateGameOfDay(true)">Інша гра</button>
+                    <button type="button" class="motion-toggle" :aria-pressed="String(!pulseOn)"
+                            @click="pulseOn = !pulseOn">{{ pulseOn ? '⏸ Зупинити анімацію' : '▶ Відновити анімацію' }}</button>
+                </div>
+            </div>
+
             <!-- Список карток - компонент GameCard для кожної гри (v-for з :key за id).
-                 Клік по жанру в картці надсилає подію filter, а застосунок фільтрує масив -->
-            <div id="games-list" class="cards-grid">
+                 Клік по жанру в картці надсилає подію filter, а застосунок фільтрує масив.
+                 Практикум 12: transition-group додає класи card-enter/leave/move, тож картки,
+                 що з'являються, зникають чи зсуваються під час фільтрації, анімуються через CSS.
+                 type="transition": кінець анімації визначати за transitionend - інакше для картки
+                 «гри дня» Vue чекав би кінця нескінченної пульсації і картка «застрягала» б -->
+            <transition-group id="games-list" tag="div" name="card" type="transition" class="cards-grid"
+                              :class="{ 'pulse-paused': !pulseOn }" ref="gamesList"
+                              @before-leave="fixLeavingCard">
                 <game-card
                     v-for="game in filteredGames"
                     :key="game.id"
@@ -72,9 +92,10 @@
                     :genre-active="genreFilter === game.genre"
                     @filter="filterByGenre"
                     @toggle-played="togglePlayed(game.id)"
+                    :featured="game.id === gameOfDayId"
                     @remove="removeGame(game.id)"
                 ></game-card>
-            </div>
+            </transition-group>
         </section>
 
         <!-- Секція одразу під списком: нова картка з'являється поруч із формою -->
