@@ -1,14 +1,16 @@
-// Практичні роботи №6–13 — Основи JavaScript, маніпуляція DOM, обробка подій і форми,
-// клієнт для API, клієнтський фреймворк, локальні сховища даних, анімація, SPA-маршрутизація
+// Практичні роботи №6–14 — Основи JavaScript, маніпуляція DOM, обробка подій і форми,
+// клієнт для API, клієнтський фреймворк, локальні сховища даних, анімація, SPA-маршрутизація,
+// власний сервер на Node.js
 // Варіант 4: Каталог настільних ігор
 //
 // Практикум 10: обрано Vue 3, бо його глобальна збірка з CDN працює без Babel і JSX,
 // шаблони пишуться прямо в наявному index.html, а зміни стану відстежуються автоматично
 // без ручного виклику функції рендеру.
 
-// Ендпоінт практикуму 9: JSONPlaceholder, задачі користувача 1
-// (мок: title - назва гри, completed - «вже зіграно»)
-const API_URL = 'https://jsonplaceholder.typicode.com/todos?userId=1';
+// Практикум 14: замість JSONPlaceholder (практикум 9) список береться з власного сервера
+// Node.js (server/server.js). Адреса відносна: сторінку й API роздає той самий сервер,
+// тож запит іде на той самий origin (http://localhost:3000) і CORS не потрібен
+const API_URL = '/api/games';
 
 console.log('script.js підключено');
 
@@ -123,7 +125,7 @@ const nextIdFor = items => items.reduce((max, item) => Math.max(max, item.id), 0
 // Таблиця маршрутів: шаблон шляху (:id - параметр) -> view, яку показує main#app.
 // «/» - повний список ігор, «/owned» - лише ігри з колекції (owned: true),
 // «/games/:id» - сторінка однієї гри (id - ключ запису в сховищі games з практикуму 11),
-// «/api» - ігри з JSONPlaceholder (практикум 9)
+// «/api» - ігри з локального сервера Node.js (практикуми 9, 14)
 const routes = [
     { path: '/', view: 'catalog' },
     { path: '/owned', view: 'owned' },
@@ -395,16 +397,12 @@ const formatDuration = minutes => {
     return rest === 0 ? `${hours} год` : `${hours} год ${rest} хв`;
 };
 
-// Стрілкова функція: назви в JSONPlaceholder - з малої літери, на картці - з великої
-const capitalize = text => text.charAt(0).toUpperCase() + text.slice(1);
-
-// Стрілкова функція: зіставляє задачу JSONPlaceholder з об'єктом гри
-// (title - назва гри, completed - «вже зіграно»)
-const todoToGame = todo => ({
-    id: todo.id,
-    title: capitalize(todo.title),
-    played: todo.completed
-});
+// Практикум 14: сервер уже віддає ігри в моделі застосунку (title, minPlayers, maxPlayers,
+// duration, owned, played), тому зіставлення задач JSONPlaceholder (todoToGame) прибрано.
+// Запис без назви чи з полями іншого типу відкидаємо, щоб не малювати порожню картку
+const isApiGame = game => game !== null && typeof game === 'object' &&
+    typeof game.title === 'string' && game.title !== '' &&
+    Number.isInteger(game.id) && typeof game.played === 'boolean';
 
 // Порожні поля форми додавання (genre за замовчуванням - перший пункт select)
 const emptyNewGame = () => ({
@@ -522,7 +520,22 @@ const GameCard = {
 const PlayedGameCard = {
     props: {
         title: { type: String, required: true },
-        played: { type: Boolean, required: true }
+        played: { type: Boolean, required: true },
+        // Практикум 14: власний сервер віддає більше полів, ніж JSONPlaceholder -
+        // кількість гравців, тривалість і наявність у колекції (необов'язкові)
+        minPlayers: { type: Number, default: null },
+        maxPlayers: { type: Number, default: null },
+        duration: { type: Number, default: null },
+        owned: { type: Boolean, default: false }
+    },
+    computed: {
+        playersText() {
+            if (this.minPlayers === null || this.maxPlayers === null) return '';
+            return formatPlayers({ minPlayers: this.minPlayers, maxPlayers: this.maxPlayers });
+        },
+        durationText() {
+            return this.duration === null ? '' : formatDuration(this.duration);
+        }
     },
     template: `
         <article class="game-card" :class="{ played }" :data-played="String(played)">
@@ -531,6 +544,9 @@ const PlayedGameCard = {
             <div class="card-content">
                 <div class="card-badges">
                     <p class="played-badge">{{ played ? '✓ Зіграно' : 'Ще не зіграно' }}</p>
+                    <p v-if="playersText" class="player-badge">{{ playersText }}</p>
+                    <p v-if="durationText" class="duration-badge">⏱ {{ durationText }}</p>
+                    <p v-if="owned" class="owned-badge owned">У колекції</p>
                 </div>
                 <h3>{{ title }}</h3>
             </div>
@@ -868,10 +884,10 @@ const app = Vue.createApp({
             this.$nextTick(() => this.$refs.formStatus.scrollIntoView({ block: 'end' }));
         },
 
-        // Завантажує список ігор з JSONPlaceholder (https://jsonplaceholder.typicode.com/,
-        // ендпоінт /todos?userId=1) через Fetch API (практикум 9). Результат записується
-        // в стан apiGames, а картки малює компонент PlayedGameCard.
-        // Перевірка 404 з консолі: vm.loadData('https://jsonplaceholder.typicode.com/todoz')
+        // Завантажує список ігор через Fetch API (практикум 9). Практикум 14: адреса -
+        // власний ендпоінт GET /api/games локального сервера Node.js; решта коду (response.ok,
+        // try/catch, рендер через PlayedGameCard) та сама. Перевірка 404 з консолі:
+        // vm.loadData('/api/gamez')
         async loadData(url = API_URL) {
             this.apiRequested = true;
             this.apiLoading = true;
@@ -886,10 +902,10 @@ const app = Vue.createApp({
                 const data = await response.json();
                 console.log('Відповідь API:', data);
                 if (!Array.isArray(data)) {
-                    throw new Error('Очікувався масив задач, отримано інший формат JSON');
+                    throw new Error('Очікувався масив ігор, отримано інший формат JSON');
                 }
 
-                this.apiGames = data.map(todoToGame);
+                this.apiGames = data.filter(isApiGame);
                 this.apiStatus = this.apiGames.length === 0
                     ? 'Сервер повернув порожній список.'
                     : `Оновлено о ${new Date().toLocaleTimeString('uk-UA')}.`;
@@ -899,7 +915,8 @@ const app = Vue.createApp({
                 this.apiStatus = '';
                 this.apiError = error instanceof TypeError
                     ? 'Не вдалося завантажити список ігор: немає з\'єднання з сервером. ' +
-                      'Перевірте підключення до інтернету й натисніть «Оновити».'
+                      'Переконайтеся, що локальний сервер запущено (npm start у теці server), ' +
+                      'і натисніть «Оновити».'
                     : 'Сервер не віддав список ігор. Спробуйте оновити пізніше.';
                 console.error('Помилка завантаження ігор з API:', error);
             } finally {

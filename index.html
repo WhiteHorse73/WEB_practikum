@@ -209,11 +209,12 @@
             </template>
         </section>
 
-        <!-- Маршрут «/api». Практикум 9-10: список з JSONPlaceholder (fetch), картки - компонент PlayedGameCard -->
+        <!-- Маршрут «/api». Практикум 9-10: список через fetch, картки - компонент PlayedGameCard.
+             Практикум 14: дані з власного сервера Node.js (GET /api/games) замість JSONPlaceholder -->
         <section v-else-if="route.view === 'api'" id="api-games" class="api-section">
             <h2 tabindex="-1" ref="pageHeading">Ігри з API</h2>
             <div class="api-toolbar">
-                <p class="api-note">Список «зіграти» з тестового сервісу JSONPlaceholder: назва гри та позначка, чи її вже зіграно.</p>
+                <p class="api-note">Каталог ігор настільного клубу з локального сервера Node.js (<code>GET /api/games</code>): кількість гравців, тривалість і позначка, чи гру вже зіграно.</p>
                 <button type="button" id="api-reload" class="btn-primary" :disabled="apiLoading" @click="loadData()">Оновити</button>
             </div>
             <p id="api-status" class="api-status" role="status">{{ apiStatus }}</p>
@@ -225,6 +226,10 @@
                     :key="game.id"
                     :title="game.title"
                     :played="game.played"
+                    :min-players="game.minPlayers"
+                    :max-players="game.maxPlayers"
+                    :duration="game.duration"
+                    :owned="game.owned"
                 ></played-game-card>
             </div>
         </section>

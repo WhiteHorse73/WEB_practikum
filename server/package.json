@@ -1,0 +1,14 @@
+{
+  "name": "board-games-server",
+  "version": "1.0.0",
+  "description": "Локальний сервер каталогу настільних ігор: статичні файли застосунку та JSON API /api/games",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "Павло Білоконь",
+  "license": "ISC",
+  "type": "commonjs"
+}

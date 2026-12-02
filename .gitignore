@@ -2,3 +2,7 @@
 .idea/
 .DS_Store
 Thumbs.db
+
+# Практикум 14: залежності Node.js не комітимо (відновлюються npm install)
+node_modules/
+npm-debug.log*

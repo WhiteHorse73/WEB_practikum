@@ -1,0 +1,34 @@
+[
+    {
+        "id": 1, "title": "Pandemic", "minPlayers": 2, "maxPlayers": 4, "duration": 45,
+        "genre": "coop", "owned": true, "played": true
+    },
+    {
+        "id": 2, "title": "Ticket to Ride", "minPlayers": 2, "maxPlayers": 5, "duration": 60,
+        "genre": "strategy", "owned": true, "played": false
+    },
+    {
+        "id": 3, "title": "Carcassonne", "minPlayers": 2, "maxPlayers": 5, "duration": 40,
+        "genre": "strategy", "owned": false, "played": true
+    },
+    {
+        "id": 4, "title": "Azul", "minPlayers": 2, "maxPlayers": 4, "duration": 40,
+        "genre": "strategy", "owned": false, "played": false
+    },
+    {
+        "id": 5, "title": "Mysterium", "minPlayers": 2, "maxPlayers": 7, "duration": 45,
+        "genre": "coop", "owned": true, "played": false
+    },
+    {
+        "id": 6, "title": "Root", "minPlayers": 2, "maxPlayers": 4, "duration": 90,
+        "genre": "strategy", "owned": false, "played": false
+    },
+    {
+        "id": 7, "title": "Mansions of Madness", "minPlayers": 1, "maxPlayers": 5, "duration": 150,
+        "genre": "rpg", "owned": false, "played": true
+    },
+    {
+        "id": 8, "title": "Alias", "minPlayers": 4, "maxPlayers": 12, "duration": 40,
+        "genre": "party", "owned": true, "played": true
+    }
+]
