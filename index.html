@@ -13,17 +13,26 @@
 <body>
     <header class="site-header">
         <h1>Каталог настільних ігор</h1>
-        <nav class="main-nav">
-            <a href="#filters">Фільтри</a>
-            <a href="#games">Список ігор</a>
-            <a href="#add-game">Додати гру</a>
-            <a href="#api-games">Ігри з API</a>
+        <!-- Практикум 13: меню - посилання на маршрути SPA (#/шлях), а не на секції сторінки.
+             data-link: клік обробляє клієнтський роутер у script.js -->
+        <nav class="main-nav" aria-label="Розділи застосунку">
+            <a href="#/" data-link>Каталог</a>
+            <a href="#/owned" data-link>У колекції</a>
+            <a href="#/api" data-link>Ігри з API</a>
         </nav>
     </header>
 
     <!-- Практикум 10: весь main - шаблон Vue-застосунку (монтується в script.js).
          v-cloak ховає «сирий» шаблон із {{ }}, доки Vue його не обробить -->
+    <!-- Практикум 13: main#app - єдиний контейнер усіх «сторінок» SPA. Яку з них показати,
+         визначає стан route, який встановлює роутер за адресою після # -->
     <main id="app" class="container" v-cloak>
+        <!-- Практикум 11: повідомлення, якщо IndexedDB недоступна чи запис у сховище не вдався
+             (стоїть над усіма сторінками, бо зберігати зміни можна і зі сторінки гри) -->
+        <p id="storage-error" class="form-error storage-error" role="alert" v-show="storageError !== ''">{{ storageError }}</p>
+
+        <!-- Маршрути «/» і «/owned»: фільтри й список ігор (на «/owned» - лише ігри з колекції) -->
+        <template v-if="route.view === 'catalog' || route.view === 'owned'">
         <section id="filters" class="filters-section">
             <h2>Фільтри</h2>
             <!-- v-model пов'язує select зі станом застосунку: список оновлюється сам -->
@@ -47,15 +56,14 @@
         </section>
 
         <section id="games" class="games-section">
-            <h2>Ігри</h2>
+            <h2 tabindex="-1" ref="pageHeading">{{ route.view === 'owned' ? 'Моя колекція' : 'Ігри' }}</h2>
             <p id="games-count" class="games-count">{{ gamesLoading ? 'Завантаження каталогу…' : gamesCountText }}</p>
-            <!-- Практикум 11: повідомлення, якщо IndexedDB недоступна чи запис у сховище не вдався -->
-            <p id="storage-error" class="form-error storage-error" role="alert" v-show="storageError !== ''">{{ storageError }}</p>
 
-            <!-- Практикум 12: «гра дня» - картка підсвічується пульсацією (CSS @keyframes) -->
-            <div class="day-pick" v-if="gameOfDay">
+            <!-- Практикум 12: «гра дня» - картка підсвічується пульсацією (CSS @keyframes).
+                 Практикум 13: панель лише в каталозі, назва гри - посилання на її сторінку -->
+            <div class="day-pick" v-if="gameOfDay && route.view === 'catalog'">
                 <p class="day-pick-text">
-                    ★ Гра дня: <strong>{{ gameOfDay.title }}</strong>
+                    ★ Гра дня: <strong><a :href="'#/games/' + gameOfDay.id" data-link>{{ gameOfDay.title }}</a></strong>
                     <span> — {{ gameOfDay.played ? 'уже зіграна, можна повторити' : 'ще не зіграна' }}</span>
                 </p>
                 <div class="day-pick-actions">
@@ -78,6 +86,7 @@
                 <game-card
                     v-for="game in filteredGames"
                     :key="game.id"
+                    :game-id="game.id"
                     :title="game.title"
                     :min-players="game.minPlayers"
                     :max-players="game.maxPlayers"
@@ -98,8 +107,9 @@
             </transition-group>
         </section>
 
-        <!-- Секція одразу під списком: нова картка з'являється поруч із формою -->
-        <section id="add-game" class="add-game-section">
+        <!-- Секція одразу під списком: нова картка з'являється поруч із формою.
+             Практикум 13: лише на «/» - у «Моїй колекції» додавати гру не потрібно -->
+        <section id="add-game" class="add-game-section" v-if="route.view === 'catalog'">
             <h2>Додати гру</h2>
             <form id="add-game-form" class="add-form" @submit.prevent="addGame" @input="onFormInput">
                 <p id="form-status" class="form-status" role="status" ref="formStatus">{{ formStatus }}</p>
@@ -147,9 +157,61 @@
             </form>
         </section>
 
-        <!-- Практикум 9-10: список з JSONPlaceholder (fetch), картки - компонент PlayedGameCard -->
-        <section id="api-games" class="api-section">
-            <h2>Ігри з API</h2>
+        </template>
+
+        <!-- Маршрут «/games/:id»: сторінка однієї гри. Картку малює той самий компонент
+             GameCard (у режимі detailed), що й у списку - без дублювання розмітки -->
+        <section v-else-if="route.view === 'game'" id="game-detail" class="game-detail">
+            <p class="back-link"><a href="#/" data-link>← До каталогу</a></p>
+            <p v-if="gamesLoading" class="games-count">Завантаження гри…</p>
+            <template v-else-if="currentGame">
+                <h2 tabindex="-1" ref="pageHeading">{{ currentGame.title }}</h2>
+                <game-card
+                    detailed
+                    :game-id="currentGame.id"
+                    :title="currentGame.title"
+                    :min-players="currentGame.minPlayers"
+                    :max-players="currentGame.maxPlayers"
+                    :genre="currentGame.genre"
+                    :genre-label="genreLabels[currentGame.genre]"
+                    :image="currentGame.image"
+                    :description="currentGame.description"
+                    :duration="currentGame.duration"
+                    :owned="currentGame.owned"
+                    :played="currentGame.played"
+                    :featured="currentGame.id === gameOfDayId"
+                    @filter="filterFromDetail"
+                    @toggle-played="togglePlayed(currentGame.id)"
+                    @remove="removeGame(currentGame.id)"
+                ></game-card>
+                <!-- Деталі варіанта: players і duration, а також колекція та статус -->
+                <dl class="game-facts">
+                    <dt>Кількість гравців</dt>
+                    <dd>{{ formatPlayers(currentGame) }}</dd>
+                    <dt>Тривалість партії</dt>
+                    <dd>{{ formatDuration(currentGame.duration) }}</dd>
+                    <dt>Жанр</dt>
+                    <dd>{{ genreLabels[currentGame.genre] }}</dd>
+                    <dt>У колекції</dt>
+                    <dd>{{ currentGame.owned ? 'так' : 'ні' }}</dd>
+                    <dt>Статус</dt>
+                    <dd>{{ currentGame.played ? 'зіграно' : 'ще не зіграно' }}</dd>
+                </dl>
+                <button type="button" class="btn-primary owned-toggle" @click="toggleOwned(currentGame.id)">
+                    {{ currentGame.owned ? 'Прибрати з колекції' : 'Додати в колекцію' }}
+                </button>
+            </template>
+            <!-- Параметр :id не відповідає жодній грі (видалена чи помилкова адреса) -->
+            <template v-else>
+                <h2 tabindex="-1" ref="pageHeading">Гру не знайдено</h2>
+                <p>У каталозі немає гри з id «{{ route.params.id }}» — можливо, її видалили.</p>
+                <p><a href="#/" data-link>Перейти до каталогу</a></p>
+            </template>
+        </section>
+
+        <!-- Маршрут «/api». Практикум 9-10: список з JSONPlaceholder (fetch), картки - компонент PlayedGameCard -->
+        <section v-else-if="route.view === 'api'" id="api-games" class="api-section">
+            <h2 tabindex="-1" ref="pageHeading">Ігри з API</h2>
             <div class="api-toolbar">
                 <p class="api-note">Список «зіграти» з тестового сервісу JSONPlaceholder: назва гри та позначка, чи її вже зіграно.</p>
                 <button type="button" id="api-reload" class="btn-primary" :disabled="apiLoading" @click="loadData()">Оновити</button>
@@ -165,6 +227,13 @@
                     :played="game.played"
                 ></played-game-card>
             </div>
+        </section>
+
+        <!-- Маршрут не знайдено (matchRoute повернув null): сторінка 404 замість порожнього екрана -->
+        <section v-else id="not-found" class="not-found">
+            <h2 tabindex="-1" ref="pageHeading">Сторінку не знайдено</h2>
+            <p>Адреси «#{{ route.path }}» у застосунку немає.</p>
+            <p><a href="#/" data-link>Перейти до каталогу</a></p>
         </section>
     </main>
 

@@ -63,6 +63,19 @@ body {
     color: #ffffff;
 }
 
+/* Практикум 13: пункт меню поточного розділу (aria-current ставить роутер) */
+.main-nav a[aria-current="page"] {
+    color: #ffffff;
+    text-decoration: underline;
+    text-decoration-thickness: 3px;
+    text-underline-offset: 6px;
+}
+
+.main-nav a:focus-visible {
+    outline: 3px solid #f1c40f;
+    outline-offset: 4px;
+}
+
 .container {
     max-width: 1200px; 
     margin: 0 auto; 
@@ -621,6 +634,93 @@ h2 {
     .card-enter-active,
     .card-leave-active {
         transition: none;
+    }
+}
+
+/* ---------- Практикум 13: сторінки SPA ---------- */
+
+/* Заголовок сторінки отримує фокус після переходу (tabindex="-1") - рамку не показуємо,
+   бо фокус встановлює скрипт, а не користувач клавіатурою */
+h2[tabindex="-1"]:focus {
+    outline: none;
+}
+
+/* Назва гри в картці - посилання на її сторінку; виглядає як заголовок */
+.card-content h3 .card-link {
+    color: inherit;
+    text-decoration: none;
+}
+
+.card-content h3 .card-link:hover {
+    text-decoration: underline;
+}
+
+.card-content h3 .card-link:focus-visible {
+    outline: 3px solid #f1c40f;
+    outline-offset: 2px;
+}
+
+.day-pick-text a {
+    color: inherit;
+}
+
+.back-link {
+    margin: 0 0 16px 0;
+}
+
+.back-link a,
+.not-found a,
+.game-detail > p a {
+    color: #4a154b;
+    font-weight: bold;
+}
+
+/* Сторінка гри: картка більша й не «підстрибує» при наведенні */
+.game-card--detail {
+    max-width: 960px;
+    margin-bottom: 24px;
+}
+
+.game-card--detail:hover {
+    transform: none;
+}
+
+.game-card--detail .card-img {
+    height: 280px;
+}
+
+/* Таблиця фактів про гру: назва поля й значення в два стовпці */
+.game-facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 8px 24px;
+    max-width: 960px;
+    margin: 0 0 24px 0;
+    padding: 20px 24px;
+    background-color: #ffffff;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+}
+
+.game-facts dt {
+    font-weight: 600;
+}
+
+.game-facts dd {
+    margin: 0;
+}
+
+@media (min-width: 768px) {
+    /* На широкому екрані обкладинка ліворуч, вміст праворуч */
+    .game-card--detail {
+        flex-direction: row;
+    }
+
+    .game-card--detail .card-img {
+        width: 45%;
+        height: auto;
+        min-height: 320px;
+        flex-shrink: 0;
     }
 }
 
